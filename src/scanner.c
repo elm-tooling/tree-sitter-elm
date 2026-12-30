@@ -133,16 +133,26 @@ static bool scan_block_comment(TSLexer *lexer) {
 
     advance(lexer);
 
+    // Nested comments are counted rather than read by a call per level, so that
+    // their depth does not use up the stack.
+    uint32_t depth = 1;
     while (true) {
         switch (lexer->lookahead) {
             case '{':
-                scan_block_comment(lexer);
+                lexer->mark_end(lexer);
+                advance(lexer);
+                if (lexer->lookahead == '-') {
+                    advance(lexer);
+                    depth++;
+                }
                 break;
             case '-':
                 advance(lexer);
                 if (lexer->lookahead == '}') {
                     advance(lexer);
-                    return true;
+                    if (--depth == 0) {
+                        return true;
+                    }
                 }
                 break;
             case '\0':
