@@ -63,6 +63,38 @@ letExample =
           (lower_case_identifier))))))
 
 ================================================================================
+Let with consecutive outdented nested block comments before in
+================================================================================
+
+value =
+    let
+        x = 1
+    {- first {- nested -} -}
+    {- second {- nested -} -}
+    in
+    x
+
+--------------------------------------------------------------------------------
+
+(file
+  (value_declaration
+    (function_declaration_left
+      (lower_case_identifier))
+    (eq)
+    (let_in_expr
+      (value_declaration
+        (function_declaration_left
+          (lower_case_identifier))
+        (eq)
+        (number_constant_expr
+          (number_literal)))
+      (block_comment)
+      (block_comment)
+      (value_expr
+        (value_qid
+          (lower_case_identifier))))))
+
+================================================================================
 Let with line comment on last line
 ================================================================================
 

@@ -120,6 +120,34 @@ static bool checkForSectionEndingToken(TSLexer *lexer, const bool *valid_symbols
     return false;
 }
 
+static void scan_block_comment_body(TSLexer *lexer, bool tokenizing) {
+    uint32_t depth = 1;
+    while (depth > 0 &&
+           (tokenizing ? lexer->lookahead != '\0' : !lexer->eof(lexer))) {
+        switch (lexer->lookahead) {
+            case '{':
+                if (tokenizing) {
+                    lexer->mark_end(lexer);
+                }
+                advance(lexer);
+                if (lexer->lookahead == '-') {
+                    advance(lexer);
+                    depth++;
+                }
+                break;
+            case '-':
+                advance(lexer);
+                if (lexer->lookahead == '}') {
+                    advance(lexer);
+                    depth--;
+                }
+                break;
+            default:
+                advance(lexer);
+        }
+    }
+}
+
 static bool scan_block_comment(TSLexer *lexer) {
     lexer->mark_end(lexer);
     if (lexer->lookahead != '{') {
@@ -132,35 +160,8 @@ static bool scan_block_comment(TSLexer *lexer) {
     }
 
     advance(lexer);
-
-    // Nested comments are counted rather than read by a call per level, so that
-    // their depth does not use up the stack.
-    uint32_t depth = 1;
-    while (true) {
-        switch (lexer->lookahead) {
-            case '{':
-                lexer->mark_end(lexer);
-                advance(lexer);
-                if (lexer->lookahead == '-') {
-                    advance(lexer);
-                    depth++;
-                }
-                break;
-            case '-':
-                advance(lexer);
-                if (lexer->lookahead == '}') {
-                    advance(lexer);
-                    if (--depth == 0) {
-                        return true;
-                    }
-                }
-                break;
-            case '\0':
-                return true;
-            default:
-                advance(lexer);
-        }
-    }
+    scan_block_comment_body(lexer, true);
+    return true;
 }
 
 static void advance_to_line_end(TSLexer *lexer) {
@@ -383,24 +384,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
                 // It's a block comment - skip it and remeasure indentation
                 can_call_mark_end = false;
                 advance(lexer);
-                int nesting = 1;
-                while (nesting > 0 && !lexer->eof(lexer)) {
-                    if (lexer->lookahead == '{') {
-                        advance(lexer);
-                        if (lexer->lookahead == '-') {
-                            advance(lexer);
-                            nesting++;
-                        }
-                    } else if (lexer->lookahead == '-') {
-                        advance(lexer);
-                        if (lexer->lookahead == '}') {
-                            advance(lexer);
-                            nesting--;
-                        }
-                    } else {
-                        advance(lexer);
-                    }
-                }
+                scan_block_comment_body(lexer, false);
                 // Skip whitespace/newlines after comment and remeasure indent
                 while (lexer->lookahead == ' ' || lexer->lookahead == '\n' || 
                        lexer->lookahead == '\r' || lexer->lookahead == '\t') {
@@ -419,24 +403,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
                     advance(lexer);
                     if (lexer->lookahead == '-') {
                         advance(lexer);
-                        nesting = 1;
-                        while (nesting > 0 && !lexer->eof(lexer)) {
-                            if (lexer->lookahead == '{') {
-                                advance(lexer);
-                                if (lexer->lookahead == '-') {
-                                    advance(lexer);
-                                    nesting++;
-                                }
-                            } else if (lexer->lookahead == '-') {
-                                advance(lexer);
-                                if (lexer->lookahead == '}') {
-                                    advance(lexer);
-                                    nesting--;
-                                }
-                            } else {
-                                advance(lexer);
-                            }
-                        }
+                        scan_block_comment_body(lexer, false);
                         while (lexer->lookahead == ' ' || lexer->lookahead == '\n' || 
                                lexer->lookahead == '\r' || lexer->lookahead == '\t') {
                             if (lexer->lookahead == '\n') {
